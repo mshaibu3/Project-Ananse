@@ -1,0 +1,8 @@
+opencv-python-headless
+ultralytics
+easyocr
+pyserial
+cryptography
+python-dotenv
+requests
+numpy
