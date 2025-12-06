@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Ananse Command Center</title>
+    <style>
+        body { background-color: #0d1117; color: #c9d1d9; font-family: 'Courier New', monospace; padding: 20px; }
+        .header { border-bottom: 2px solid #238636; padding-bottom: 10px; margin-bottom: 20px; display: flex; justify-content: space-between; }
+        .stat-box { background: #161b22; padding: 15px; border-radius: 6px; border: 1px solid #30363d; }
+        h1 { margin: 0; color: #238636; }
+        .highlight { color: #58a6ff; font-weight: bold; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #30363d; padding: 12px; text-align: left; }
+        th { background-color: #161b22; color: #8b949e; }
+        tr:hover { background-color: #161b22; }
+        
+        .badge { padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+        .car { background: #1f6feb; color: white; }
+        .truck { background: #d29922; color: black; }
+        .img-preview { height: 50px; border-radius: 4px; border: 1px solid #30363d; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>
+            <h1>PROJECT ANANSE</h1>
+            <small>GHANA POLICE SERVICE /// AUTOMATED ENFORCEMENT GRID</small>
+        </div>
+        <div class="stat-box">
+            TOTAL REVENUE GENERATED: <br>
+            <span style="font-size: 24px; color: #238636;">GHS {{ total }}.00</span>
+        </div>
+    </div>
+
+    <h3>// LIVE VIOLATION FEED</h3>
+    
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>TIMESTAMP</th>
+                <th>EVIDENCE</th>
+                <th>PLATE</th>
+                <th>SPEED</th>
+                <th>VEHICLE</th>
+                <th>STATUS</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ticket in tickets %}
+            <tr>
+                <td>#{{ ticket.id }}</td>
+                <td>{{ ticket.timestamp }}</td>
+                <td>
+                    <span style="color:red">[ENCRYPTED]</span>
+                </td>
+                <td class="highlight">{{ ticket.plate_hash[:8] }}...</td>
+                <td style="color: #f85149;">{{ ticket.speed }} km/h</td>
+                <td><span class="badge car">{{ ticket.vehicle_type }}</span></td>
+                <td style="color: #238636;">SENT TO MOMO</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7" style="text-align:center;">No Violations Detected Yet. System Monitoring...</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div style="margin-top: 50px; text-align: center; color: #8b949e;">
+        SECURE CONNECTION: ESTABLISHED<br>
+        POWERED BY GHOST COP AI
+    </div>
+
+</body>
+</html>

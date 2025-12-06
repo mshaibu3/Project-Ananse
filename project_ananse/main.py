@@ -7,32 +7,45 @@ from src.ai_engine import AIEngine
 from src.database import SecureVault
 from src.ghana_services import GhanaServices
 
+# --- SIMULATOR FUNCTION ---
 def input_simulator(shared_speed):
-    """Allows you to type speeds in the terminal to test the system"""
-    print("\n[SIMULATION MODE] Type a speed (e.g., 120) and hit Enter to test.")
+    """
+    This runs in the background. 
+    It lets you type a speed (like 120) and press Enter 
+    to trick the system into thinking the LiDAR saw a fast car.
+    """
+    print("\n[SIMULATION MODE ENABLED]")
+    print("Type a speed (e.g., 40, 90, 150) and hit ENTER to test.")
     while True:
         try:
-            val = input()
-            shared_speed.value = float(val)
-        except:
-            pass
+            # Read user input from the terminal
+            user_input = input() 
+            # Update the shared variable that the main loop is watching
+            val = float(user_input)
+            shared_speed.value = val
+        except ValueError:
+            print("Please enter a valid number.")
+        except EOFError:
+            break
 
 def main():
     print("--- PROJECT ANANSE: GHOST COP SYSTEM STARTING ---")
     
-    # Windows fix for multiprocessing
+    # Fix for Windows multiprocessing
     multiprocessing.freeze_support()
 
-    # 1. Start Hardware (Background Processes)
+    # 1. Init Virtual Hardware
     shared_speed = multiprocessing.Value('d', 0.0)
-    lidar = LidarProcess(Config.LIDAR_PORT, Config.BAUD_RATE, shared_speed)
-    lidar.start()
+    
+    # We won't start the real LiDAR process to avoid errors, 
+    # since you don't have the sensor plugged in.
+    # lidar = LidarProcess(...) 
     
     cam = Camera(Config.CAMERA_INDEX)
     ai = AIEngine()
     vault = SecureVault()
     
-    # 2. Start Input Simulator (Since you don't have a LiDAR yet)
+    # 2. Start the Keyboard Simulator
     sim_thread = threading.Thread(target=input_simulator, args=(shared_speed,))
     sim_thread.daemon = True
     sim_thread.start()
@@ -40,24 +53,24 @@ def main():
     print("[SYSTEM] ARMED AND READY.")
     
     try:
-        last_trigger_time = 0
+        last_trigger = 0
         
         while True:
-            # Get current speed (from LiDAR or your typed input)
+            # Read the speed (which you type in the terminal)
             current_speed = shared_speed.value
             
-            # If speed is high, show it on the "Radar"
+            # If speed is high, show radar status
             if current_speed > 10:
-                print(f"\r[RADAR] Tracking Target: {current_speed:.1f} km/h   ", end="")
+                print(f"\r[RADAR] Target: {current_speed:.1f} km/h   ", end="")
             
-            # TRIGGER: Check if speed exceeds the Car Limit (80 km/h)
+            # TRIGGER LOGIC: Check if speed > Limit (80)
             if current_speed > Config.LIMITS['car']: 
                 
-                # Cooldown (Don't fine the same car twice in 5 seconds)
-                if time.time() - last_trigger_time > 5:
+                # Cooldown: Wait 5 seconds before fining the same car again
+                if time.time() - last_trigger > 5:
                     print(f"\n\n[!!! TRIGGER !!!] VIOLATION DETECTED @ {current_speed:.1f} km/h")
                     
-                    # A. Capture Evidence
+                    # A. Take Photo
                     print("[1/4] Capturing Image...")
                     img_path, frame = cam.take_photo()
                     
@@ -65,42 +78,38 @@ def main():
                         # B. AI Analysis
                         print("[2/4] Analyzing Vehicle Type...")
                         v_type = ai.analyze_vehicle_type(img_path)
-                        limit = Config.LIMITS.get(v_type, 80.0)
-                        print(f"      > Identified: {v_type.upper()} (Limit: {limit} km/h)")
+                        print(f"      > Identified: {v_type.upper()}")
                         
-                        # C. Plate Reading
+                        # C. Read Plate
                         print("[3/4] Reading License Plate...")
                         plate = ai.read_ghana_plate(frame)
                         
-                        if plate:
-                            print(f"      > Plate: {plate}")
-                            
-                            # D. Ghana API Services
-                            print("[4/4] Contacting DVLA & MTN...")
-                            owner = GhanaServices.dvla_lookup(plate)
-                            
-                            if owner['status'] == 'found':
-                                GhanaServices.send_sms_hubtel(owner['phone'], f"Speeding Fine: GHS {Config.FINE_AMOUNT}")
-                                GhanaServices.charge_momo_mtn(owner['phone'], Config.FINE_AMOUNT, plate)
-                                vault.store_violation(plate, current_speed, v_type, img_path, owner)
-                            else:
-                                print("      > Error: Unregistered Vehicle")
-                        else:
-                            print("      > AI could not read text (Simulating 'GR-TEST-24')...")
-                            # Mocking a plate for demo purposes if camera sees nothing
-                            mock_plate = "GR-TEST-24"
-                            owner = GhanaServices.dvla_lookup(mock_plate)
-                            GhanaServices.send_sms_hubtel(owner['phone'], "TEST FINE")
-                            vault.store_violation(mock_plate, current_speed, v_type, img_path, owner)
+                        # Mock logic if camera is pointing at nothing
+                        if not plate:
+                            print("      > (Camera saw nothing, simulating plate 'GR-SIM-24')")
+                            plate = "GR-SIM-24"
 
-                    last_trigger_time = time.time()
-                    print("\n[SYSTEM] Resuming Patrol...\n")
+                        print(f"      > Plate: {plate}")
+                            
+                        # D. Charge the Driver
+                        print("[4/4] Contacting DVLA & MTN...")
+                        owner = GhanaServices.dvla_lookup(plate)
+                        
+                        if owner['status'] == 'found':
+                            msg = f"Speeding Fine: GHS {Config.FINE_AMOUNT}"
+                            GhanaServices.send_sms_hubtel(owner['phone'], msg)
+                            GhanaServices.charge_momo_mtn(owner['phone'], Config.FINE_AMOUNT, plate)
+                            vault.store_violation(plate, current_speed, v_type, img_path, owner)
+                    
+                    # Reset speed to 0 so it doesn't keep triggering
+                    shared_speed.value = 0.0 
+                    last_trigger = time.time()
+                    print("\n[SYSTEM] Resuming Patrol... (Type new speed)\n")
                     
             time.sleep(0.1)
             
     except KeyboardInterrupt:
         print("\n[SYSTEM] Shutting down...")
-        lidar.terminate()
         cam.release()
 
 if __name__ == "__main__":
